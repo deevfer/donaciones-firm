@@ -8,6 +8,7 @@ database/*.sqlite
 .phpunit.result.cache
 /.codex
 /.cursor/
+/.ssh/
 /.idea
 /.nova
 /.phpunit.cache
