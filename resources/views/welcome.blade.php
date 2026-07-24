@@ -1192,7 +1192,7 @@
 
                     <div class="amount-impact-card" aria-live="polite">
                         <img data-impact-icon src="/assets/donation-impact-icons/our-impact.svg" alt="">
-                        <p data-impact-text>Incluso una pequeña cantidad puede dar muy buenos resultados.</p>
+                        <p data-impact-text>Haz posible que ninguna familia enfrente sola la enfermedad de un hijo.</p>
                     </div>
 
                     <div class="duration-field" id="duration-field">
@@ -1434,7 +1434,7 @@
         const savedDonation = {!! json_encode($savedDonation, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!};
         const amountOptions = {!! json_encode($amountOptionsPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!};
         const customAmountImpact = {
-            impactText: "Incluso una pequeña cantidad puede dar muy buenos resultados.",
+            impactText: "Haz posible que ninguna familia enfrente sola la enfermedad de un hijo.",
             iconPath: "/assets/donation-impact-icons/our-impact.svg",
         };
 
