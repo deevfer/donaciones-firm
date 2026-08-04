@@ -230,7 +230,7 @@ class DonationController extends Controller
             $responsePayload = $this->cybersourceResponsePayload($response);
 
             return response()->json([
-                'message' => $this->cybersourceCaptureContextErrorMessage($responsePayload),
+                'message' => $this->cybersourceCaptureContextErrorMessage($responsePayload, $response->status()),
                 'cybersource' => $responsePayload,
             ], 422);
         }
@@ -1475,10 +1475,15 @@ class DonationController extends Controller
         return strlen($digits) >= 4 ? substr($digits, -4) : null;
     }
 
-    private function cybersourceCaptureContextErrorMessage(array $payload): string
+    private function cybersourceCaptureContextErrorMessage(array $payload, ?int $status = null): string
     {
         $detailLocation = (string) data_get($payload, 'details.0.location');
         $detailMessage = data_get($payload, 'details.0.message');
+        $responseMessage = data_get($payload, 'response.rmsg');
+
+        if ($status === 401 || str_contains(strtolower((string) $responseMessage), 'authentication failed')) {
+            return 'Visa rechazó las credenciales de producción. Verifica que el Merchant ID, API Key ID y API Shared Secret sean del mismo merchant y del ambiente de producción.';
+        }
 
         if (str_contains($detailLocation, 'targetOrigins')) {
             return 'CyberSource rechazó el origen del sitio. Para Visa Unified Checkout usa un CYBERSOURCE_TARGET_ORIGIN HTTPS válido y exactamente igual al dominio desde donde abres el checkout.';
@@ -1486,6 +1491,7 @@ class DonationController extends Controller
 
         return $detailMessage
             ?: data_get($payload, 'message')
+            ?: $responseMessage
             ?: 'No se pudo iniciar Visa Unified Checkout.';
     }
 

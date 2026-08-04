@@ -1052,14 +1052,14 @@
                     </svg>
                     Recurrencias
                 </a>
+                <a class="@if(request()->routeIs('cms.emails*')) is-active @endif" href="{{ route('cms.emails') }}">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+                        <path d="m3 7 9 6 9-6"></path>
+                    </svg>
+                    Emails
+                </a>
                 @if(auth()->user()->isAdmin())
-                    <a class="@if(request()->routeIs('cms.emails*')) is-active @endif" href="{{ route('cms.emails') }}">
-                        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                            <rect x="3" y="5" width="18" height="14" rx="2"></rect>
-                            <path d="m3 7 9 6 9-6"></path>
-                        </svg>
-                        Emails
-                    </a>
                     <a class="@if(request()->routeIs('cms.users*')) is-active @endif" href="{{ route('cms.users') }}">
                         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                             <path d="M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"></path>

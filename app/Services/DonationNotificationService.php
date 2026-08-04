@@ -49,13 +49,15 @@ class DonationNotificationService
 
     private function sendFoundationNotification(Donation $donation, ?PaymentTransaction $transaction, string $subject, bool $isRecurringCharge): void
     {
-        $email = AppSettings::foundationNotificationEmail();
+        $emails = AppSettings::foundationNotificationEmails();
 
-        if (! $email) {
+        if ($emails === []) {
             return;
         }
 
-        $this->send($email, $subject, 'emails.foundation-donation', $this->foundationViewData($donation, $transaction, $isRecurringCharge));
+        foreach ($emails as $email) {
+            $this->send($email, $subject, 'emails.foundation-donation', $this->foundationViewData($donation, $transaction, $isRecurringCharge));
+        }
     }
 
     private function sendDonorNotification(Donation $donation, ?PaymentTransaction $transaction, string $subject, bool $isRecurringCharge): void
@@ -96,10 +98,21 @@ class DonationNotificationService
             'mail.mailers.smtp.port' => $settings['port'],
             'mail.mailers.smtp.username' => $settings['username'],
             'mail.mailers.smtp.password' => $settings['password'],
-            'mail.mailers.smtp.scheme' => $settings['encryption'],
+            'mail.mailers.smtp.scheme' => $this->smtpScheme($settings),
         ]);
 
         app('mail.manager')->forgetMailers();
+    }
+
+    private function smtpScheme(array $settings): string
+    {
+        $encryption = strtolower((string) ($settings['encryption'] ?? ''));
+
+        if (in_array($encryption, ['ssl', 'smtps'], true) || (int) ($settings['port'] ?? 0) === 465) {
+            return 'smtps';
+        }
+
+        return 'smtp';
     }
 
     private function summary(Donation $donation, ?PaymentTransaction $transaction): array

@@ -130,9 +130,19 @@ class AppSettings
 
     public static function foundationNotificationEmail(): ?string
     {
-        $email = self::mailSettings()['foundation_email'];
+        return self::foundationNotificationEmails()[0] ?? null;
+    }
 
-        return filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : null;
+    public static function foundationNotificationEmails(): array
+    {
+        $emails = preg_split('/\s*,\s*/', (string) self::mailSettings()['foundation_email'], -1, PREG_SPLIT_NO_EMPTY);
+
+        return collect($emails)
+            ->map(fn (string $email): string => trim($email))
+            ->filter(fn (string $email): bool => filter_var($email, FILTER_VALIDATE_EMAIL) !== false)
+            ->unique()
+            ->values()
+            ->all();
     }
 
     public static function mailSettings(): array

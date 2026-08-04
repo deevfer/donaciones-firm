@@ -91,8 +91,42 @@ class CmsController extends Controller
         $incomeScope = fn ($query) => $query
             ->whereNotNull('payment_transactions.amount')
             ->where('payment_transactions.amount', '>', 0)
-            ->where('payment_transactions.status', 'approved')
-            ->whereIn('payment_transactions.provider', $incomeProviders);
+            ->where(function ($query) use ($incomeProviders) {
+                $query
+                    ->where(function ($query) use ($incomeProviders) {
+                        $query
+                            ->where('payment_transactions.status', 'approved')
+                            ->whereIn('payment_transactions.provider', $incomeProviders);
+                    })
+                    ->orWhere(function ($query) {
+                        $query
+                            ->where('payment_transactions.provider', 'cms_manual_status')
+                            ->where('payment_transactions.status', 'paid')
+                            ->whereExists(function ($subquery) {
+                                $subquery
+                                    ->selectRaw('1')
+                                    ->from('donations as income_donations')
+                                    ->whereColumn('income_donations.id', 'payment_transactions.donation_id')
+                                    ->where('income_donations.status', 'paid');
+                            })
+                            ->whereExists(function ($subquery) {
+                                $subquery
+                                    ->selectRaw('1')
+                                    ->from('payment_transactions as bank_transactions')
+                                    ->whereColumn('bank_transactions.donation_id', 'payment_transactions.donation_id')
+                                    ->where('bank_transactions.provider', 'bank_transfer');
+                            })
+                            ->whereNotExists(function ($subquery) {
+                                $subquery
+                                    ->selectRaw('1')
+                                    ->from('payment_transactions as newer_manual_transactions')
+                                    ->whereColumn('newer_manual_transactions.donation_id', 'payment_transactions.donation_id')
+                                    ->where('newer_manual_transactions.provider', 'cms_manual_status')
+                                    ->where('newer_manual_transactions.status', 'paid')
+                                    ->whereColumn('newer_manual_transactions.id', '>', 'payment_transactions.id');
+                            });
+                    });
+            });
 
         $totalToday = PaymentTransaction::query()->tap($incomeScope)->where('processed_at', '>=', $today)->sum('payment_transactions.amount');
         $totalWeek = PaymentTransaction::query()->tap($incomeScope)->where('processed_at', '>=', $week)->sum('payment_transactions.amount');
@@ -720,44 +754,87 @@ class CmsController extends Controller
 
     public function emails()
     {
-        $this->requireAdmin();
-
         return view('cms.emails', [
             'mail' => AppSettings::mailSettings(),
+            'canManageSmtp' => Auth::user()?->isAdmin() === true,
         ]);
     }
 
     public function emailsUpdate(Request $request)
     {
-        $this->requireAdmin();
+        $canManageSmtp = Auth::user()?->isAdmin() === true;
 
-        $data = $request->validate([
-            'mail_mailer' => ['required', 'in:smtp,log'],
-            'mail_host' => ['required', 'string', 'max:190'],
-            'mail_port' => ['required', 'integer', 'min:1', 'max:65535'],
-            'mail_username' => ['nullable', 'string', 'max:190'],
-            'mail_password' => ['nullable', 'string'],
-            'mail_encryption' => ['nullable', 'in:tls,ssl,null,none'],
+        $rules = [
             'mail_from_address' => ['required', 'email', 'max:190'],
             'mail_from_name' => ['required', 'string', 'max:190'],
-            'foundation_notification_email' => ['required', 'email', 'max:190'],
-        ]);
+            'foundation_notification_email' => $this->foundationNotificationEmailRules(),
+        ];
 
-        AppSettings::set('mail.mailer', $data['mail_mailer']);
-        AppSettings::set('mail.host', $data['mail_host']);
-        AppSettings::set('mail.port', $data['mail_port']);
-        AppSettings::set('mail.username', $data['mail_username'] ?? '');
-
-        if (filled($data['mail_password'] ?? null)) {
-            AppSettings::set('mail.password', $data['mail_password']);
+        if ($canManageSmtp) {
+            $rules = [
+                'mail_mailer' => ['required', 'in:smtp,log'],
+                'mail_host' => ['required', 'string', 'max:190'],
+                'mail_port' => ['required', 'integer', 'min:1', 'max:65535'],
+                'mail_username' => ['nullable', 'string', 'max:190'],
+                'mail_password' => ['nullable', 'string'],
+                'mail_encryption' => ['nullable', 'in:tls,ssl,null,none'],
+            ] + $rules;
         }
 
-        AppSettings::set('mail.encryption', in_array($data['mail_encryption'] ?? null, ['null', 'none'], true) ? '' : ($data['mail_encryption'] ?? 'tls'));
+        $data = $request->validate($rules);
+
+        if ($canManageSmtp) {
+            AppSettings::set('mail.mailer', $data['mail_mailer']);
+            AppSettings::set('mail.host', $data['mail_host']);
+            AppSettings::set('mail.port', $data['mail_port']);
+            AppSettings::set('mail.username', $data['mail_username'] ?? '');
+
+            if (filled($data['mail_password'] ?? null)) {
+                AppSettings::set('mail.password', $data['mail_password']);
+            }
+
+            AppSettings::set('mail.encryption', in_array($data['mail_encryption'] ?? null, ['null', 'none'], true) ? '' : ($data['mail_encryption'] ?? 'tls'));
+        }
+
         AppSettings::set('mail.from_address', $data['mail_from_address']);
         AppSettings::set('mail.from_name', $data['mail_from_name']);
-        AppSettings::set('notifications.foundation_email', $data['foundation_notification_email']);
+        AppSettings::set('notifications.foundation_email', $this->normalizedFoundationNotificationEmails($data['foundation_notification_email']));
 
         return redirect()->route('cms.emails')->with('cms_notice', 'Configuración de emails guardada correctamente.');
+    }
+
+    private function foundationNotificationEmailRules(): array
+    {
+        return [
+            'required',
+            'string',
+            'max:1000',
+            function (string $attribute, mixed $value, \Closure $fail): void {
+                $emails = preg_split('/\s*,\s*/', (string) $value, -1, PREG_SPLIT_NO_EMPTY);
+
+                if ($emails === []) {
+                    $fail('Ingresa al menos un correo de Fundación.');
+
+                    return;
+                }
+
+                foreach ($emails as $email) {
+                    if (filter_var(trim($email), FILTER_VALIDATE_EMAIL) === false) {
+                        $fail('Cada correo de Fundación debe ser válido y estar separado por coma.');
+
+                        return;
+                    }
+                }
+            },
+        ];
+    }
+
+    private function normalizedFoundationNotificationEmails(string $emails): string
+    {
+        return collect(preg_split('/\s*,\s*/', $emails, -1, PREG_SPLIT_NO_EMPTY))
+            ->map(fn (string $email): string => trim($email))
+            ->unique()
+            ->implode(', ');
     }
 
     public function emailFoundationPreview(Request $request, DonationNotificationService $notifications)
